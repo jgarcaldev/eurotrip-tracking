@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Europa 2026 - Guía de Bolsillo</title>
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiRXVyb3BhIDIwMjYiLCJzaG9ydF9uYW1lIjoiRXVyb3BhMjAyNiIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjZmZmZmZmIiwidGhlbWVfY29sb3IiOiIjMDAwMDAwIn0=">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+        #map { height: 100vh; width: 100vw; z-index: 1; }
+        .glass { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.4); }
+        
+        /* Mobile optimized selects */
+        select { -webkit-appearance: none; appearance: none; height: 48px; font-size: 16px; padding-right: 24px; background-repeat: no-repeat; background-position: right 8px center; background-size: 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E"); }
+        
+        /* Bottom Sheet */
+        #sheet-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.2); z-index: 1999; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+        #sheet-overlay.active { opacity: 1; pointer-events: auto; }
+        #bottom-sheet { position: fixed; bottom: 0; left: 0; right: 0; transform: translateY(100%); transition: transform 0.35s cubic-bezier(0, 0, 0.2, 1); z-index: 2000; border-radius: 24px 24px 0 0; max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; }
+        #bottom-sheet.active { transform: translateY(0); }
+        
+        /* Custom Marker */
+        .custom-marker { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .custom-marker span { transform: rotate(45deg); font-size: 16px; }
+        
+        /* GPS Dot Pulse */
+        .gps-dot { width: 16px; height: 16px; background: #3b82f6; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 rgba(59, 130, 246, 0.4); animation: gps-pulse 2s infinite; }
+        @keyframes gps-pulse { 0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.6); } 70% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); } 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); } }
+        
+        /* Map tweaks */
+        .leaflet-control-zoom { display: none; } /* Hide default zoom on mobile for cleaner look */
+        .leaflet-popup-content-wrapper { border-radius: 16px; padding: 0; }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <!-- Floating Top Controls -->
+    <div class="fixed top-[max(12px,env(safe-area-inset-top))] left-3 right-3 z-[1001]">
+        <div class="glass shadow-2xl rounded-2xl p-2 flex gap-2">
+            <select id="city-filter" class="flex-1 bg-transparent font-semibold text-gray-800 pl-3 outline-none rounded-xl focus:bg-white/50 transition">
+                <option value="all">🌍 Todas</option>
+                <option value="Madrid">🇪🇸 Madrid</option>
+                <option value="París">🇫🇷 París</option>
+                <option value="Roma">🇮🇹 Roma</option>
+                <option value="Florencia">🇮🇹 Florencia</option>
+                <option value="Venecia">🇮🇹 Venecia</option>
+                <option value="Pisa">🇮🇹 Pisa</option>
+            </select>
+            <div class="w-px bg-gray-200 my-2"></div>
+            <select id="cat-filter" class="flex-1 bg-transparent text-gray-600 pl-3 outline-none rounded-xl focus:bg-white/50 transition">
+                <option value="all">📂 Todas</option>
+                <option value="🏠 Referencia">🏠 Hotel</option>
+                <option value="🏛️ Historia">🏛️ Historia</option>
+                <option value="🍕 Comida">🍕 Comida</option>
+                <option value="🌅 Vistas">🌅 Vistas</option>
+                <option value="💄 Skincare">💄 Skincare</option>
+                <option value="🛍️ Compras">🛍️ Compras</option>
+                <option value="🎢 Ocio">🎢 Ocio</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Map -->
+    <div id="map"></div>
+
+    <!-- Geolocation Button -->
+    <button id="geo-btn" class="fixed bottom-28 right-4 z-[1001] w-14 h-14 glass rounded-full shadow-2xl flex items-center justify-center active:scale-90 transition border-2 border-blue-500/30">
+        <svg class="w-7 h-7 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+    </button>
+
+    <!-- Bottom Sheet Overlay -->
+    <div id="sheet-overlay"></div>
+    
+    <!-- Bottom Sheet -->
+    <div id="bottom-sheet" class="glass shadow-[0_-8px_30px_rgba(0,0,0,0.15)] pb-8">
+        <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto mt-3 mb-4"></div>
+            <div class="px-5">
+                <p id="sheet-distance" class="text-sm font-bold text-blue-600 mb-1 hidden">📍 ...</p>
+                <div class="flex justify-between items-start">
+                <span id="sheet-cat" class="px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-blue-100 text-blue-700 mb-2 inline-block">Categoría</span>
+                <button id="close-sheet" class="p-2 -mr-2 -mt-2 text-gray-400">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <h2 id="sheet-name" class="text-2xl font-black text-gray-900 leading-tight mb-2">Nombre</h2>
+            <p id="sheet-desc" class="text-gray-600 text-base leading-relaxed mb-6">Descripción del punto de interés...</p>
+            <a id="sheet-maps" href="#" target="_blank" class="block w-full bg-black text-white font-bold text-center py-4 rounded-2xl active:bg-gray-800 transition shadow-lg">📍 Abrir en Google Maps</a>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        // DATA: 270+ Points
+        const locations = [
+            // FLORENCIA
+            {c:"Florencia",cat:"🏠 Referencia",n:"Mi Alojamiento",lat:43.7696,lng:11.2558,d:"Punto de referencia en el centro de Florencia."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Cúpula de Brunelleschi (Duomo)",lat:43.7732,lng:11.256,d:"La cúpula de ladrillo más grande del mundo. Símbolo de la ciudad."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Galería Uffizi",lat:43.7677,lng:11.2553,d:"Uno de los museos más importantes del mundo con el Nacimiento de Venus."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Galería de la Academia",lat:43.7769,lng:11.2587,d:"Lugar donde se encuentra el David original de Miguel Ángel."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Ponte Vecchio",lat:43.768,lng:11.2532,d:"El puente medieval más famoso, lleno de joyerías históricas."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Palazzo Vecchio",lat:43.7693,lng:11.2562,d:"Fortaleza y ayuntamiento en la Piazza della Signoria."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Basílica de la Santa Croce",lat:43.7685,lng:11.2627,d:"Lugar donde están enterrados Miguel Ángel, Galileo y Maquiavelo."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Capillas Mediceas",lat:43.7752,lng:11.2539,d:"Mausoleo de la familia Médici con esculturas de Miguel Ángel."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Palazzo Pitti",lat:43.7651,lng:11.2501,d:"Enorme palacio renacentista que fue residencia de los Médici."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Baptisterio de San Juan",lat:43.7731,lng:11.255,d:"Famoso por sus Puertas del Paraíso en bronce dorado."},
+            {c:"Florencia",cat:"🏛️ Historia",n:"Porcellino (Estatua)",lat:43.7697,lng:11.2541,d:"Estatua de jabalí de bronce; toca su hocico para asegurar tu regreso."},
+            {c:"Florencia",cat:"🍕 Comida",n:"All'Antico Vinaio",lat:43.7684,lng:11.2563,d:"TikTok Viral: El local original de los sándwiches más famosos del mundo."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Mercado Central (Primer Piso)",lat:43.7768,lng:11.2531,d:"Tradición: Puestos de comida moderna y gourmet en un mercado histórico."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Trattoria Za Za",lat:43.7765,lng:11.2535,d:"TikTok Viral: Famoso por su pasta con trufa y ambiente ecléctico."},
+            {c:"Florencia",cat:"🍕 Comida",n:"I' Girone De' Ghiotti",lat:43.7705,lng:11.2568,d:"Económico: Sándwiches brutales que compiten con el Antico Vinaio."},
+            {c:"Florencia",cat:"🍕 Comida",n:"La Strega Nocciola",lat:43.7672,lng:11.2538,d:"Postre: Heladería artesanal con sabores únicos cerca del Duomo."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Schiacciata de Pino",lat:43.7698,lng:11.2612,d:"Económico: Sándwiches enormes favoritos de los estudiantes locales."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Trattoria dall'Oste",lat:43.7745,lng:11.2485,d:"Tradición: El lugar para probar la Bistecca alla Fiorentina (Chuletón)."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Gelateria Santa Trinita",lat:43.7677,lng:11.2514,d:"Postre: Helado de sésamo negro o vino tinto junto al puente."},
+            {c:"Florencia",cat:"🍕 Comida",n:"SandwiChic",lat:43.776,lng:11.257,d:"Económico: Sándwiches con estilo retro y productos de alta calidad."},
+            {c:"Florencia",cat:"🍕 Comida",n:"Vivoli",lat:43.7692,lng:11.2618,d:"Tradición: Considerada por muchos la heladería más antigua y auténtica."},
+            {c:"Florencia",cat:"🍕 Comida",n:"I'Boccatipo",lat:43.7712,lng:11.2545,d:"Económico: Pizza al corte y schiacciata muy barata cerca de la plaza."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Piazzale Michelangelo",lat:43.7629,lng:11.2651,d:"Vistas: La vista más icónica de Florencia. Obligatorio al atardecer."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Abadía de San Miniato al Monte",lat:43.7597,lng:11.2647,d:"Vistas: Punto más alto que el Piazzale Michelangelo, más tranquilo."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Giardino de Boboli",lat:43.7628,lng:11.2485,d:"Vistas: Jardines reales con estatuas y vistas a la campiña toscana."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Biblioteca delle Oblate (Terraza)",lat:43.7725,lng:11.2588,d:"Foto: Terraza pública con café y vista frontal a la Cúpula."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Torre de Arnolfo",lat:43.7693,lng:11.2562,d:"Vistas: Subida a la torre del Palazzo Vecchio para ver el centro."},
+            {c:"Florencia",cat:"🌅 Vistas",n:"Forte di Belvedere",lat:43.7615,lng:11.2538,d:"Foto: Fortaleza con exposiciones de arte y vistas despejadas."},
+            {c:"Florencia",cat:"💄 Skincare",n:"Officina Profumo-Farmaceutica",lat:43.7744,lng:11.2483,d:"Skincare: La farmacia más antigua de Europa (1221). Increíblemente estética."},
+            {c:"Florencia",cat:"💄 Skincare",n:"Aqua Flor",lat:43.7686,lng:11.2615,d:"Skincare: Perfumería artesanal en un palacio renacentista."},
+            {c:"Florencia",cat:"💄 Skincare",n:"Erboristería Palazzo Vecchio",lat:43.7699,lng:11.2555,d:"Skincare: Extractos naturales y cosmética florentina tradicional."},
+            {c:"Florencia",cat:"🛍️ Compras",n:"Mercado de San Lorenzo",lat:43.7758,lng:11.2534,d:"Compras: El lugar para comprar artículos de cuero (chaquetas, bolsos)."},
+            {c:"Florencia",cat:"🛍️ Compras",n:"Via de' Tornabuoni",lat:43.7715,lng:11.2515,d:"Compras: La calle de las marcas de lujo (Gucci, Ferragamo, Pucci)."},
+            {c:"Florencia",cat:"🛍️ Compras",n:"Scuola del Cuoio",lat:43.768,lng:11.264,d:"Compras: Cuero auténtico hecho por artesanos dentro de un monasterio."},
+            {c:"Florencia",cat:"🛍️ Compras",n:"Via del Corso (Florencia)",lat:43.7714,lng:11.2568,d:"Compras: Tiendas de ropa y marcas italianas más accesibles."},
+            {c:"Florencia",cat:"🎢 Ocio",n:"Rex Café",lat:43.7701,lng:11.2635,d:"Ocio: Bar con decoración artística y excelentes cócteles."},
+            {c:"Florencia",cat:"🎢 Ocio",n:"La Ménagère",lat:43.7751,lng:11.2555,d:"Ocio: Concept store con flores, música en vivo y café muy estético."},
+            {c:"Florencia",cat:"🎢 Ocio",n:"Loggia del Mercato Nuovo",lat:43.7698,lng:11.2542,d:"Ocio: Lugar histórico para pasear y ver el ambiente local."},
+            {c:"Florencia",cat:"🎢 Ocio",n:"Volume (Santo Spirito)",lat:43.7675,lng:11.2475,d:"Ocio: Bar en un antiguo taller de madera en la zona más bohemia."},
+            
+            // MADRID
+            {c:"Madrid",cat:"🏠 Referencia",n:"Mi Alojamiento",lat:40.4178,lng:-3.704,d:"Calle del Carmen, 28013. Tu base en el centro neurálgico de Madrid."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Palacio Real de Madrid",lat:40.4173,lng:-3.7143,d:"El palacio más grande de Europa Occidental. Visita los jardines de Sabatini."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Museo del Prado",lat:40.4137,lng:-3.6921,d:"Una de las pinacotecas más importantes del mundo (Velázquez, Goya, El Bosco)."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Museo Reina Sofía",lat:40.4079,lng:-3.6945,d:"Hogar del Guernica de Picasso y arte contemporáneo."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Templo de Debod",lat:40.4239,lng:-3.7177,d:"Templo egipcio real regalado a España. El mejor sitio para ver el atardecer."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Catedral de la Almudena",lat:40.4155,lng:-3.7146,d:"La catedral principal de Madrid, justo frente al Palacio Real."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Plaza Mayor",lat:40.4153,lng:-3.7073,d:"Plaza porticada histórica. No te vayas sin el bocata de calamares."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Puerta de Alcalá",lat:40.4199,lng:-3.6887,d:"Uno de los monumentos más emblemáticos, junto al Retiro."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Real Academia de Bellas Artes",lat:40.418,lng:-3.7006,d:"Museo menos concurrido con obras de Goya y arquitectura preciosa."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Monasterio Descalzas Reales",lat:40.4185,lng:-3.7058,d:"Tesoro renacentista escondido en pleno centro."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Palacio de Cibeles",lat:40.4192,lng:-3.6931,d:"Antigua sede de correos, hoy ayuntamiento y centro cultural."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Congreso de los Diputados",lat:40.4162,lng:-3.6968,d:"Famoso por sus leones de bronce en la fachada."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Basílica San Francisco el Grande",lat:40.4108,lng:-3.7142,d:"Tiene la cuarta cúpula más grande de la cristiandad."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Plaza de la Villa",lat:40.4151,lng:-3.7101,d:"El conjunto monumental más antiguo de Madrid (medieval)."},
+            {c:"Madrid",cat:"🏛️ Historia",n:"Estatua del Oso y el Madroño",lat:40.417,lng:-3.7035,d:"El símbolo de la ciudad en la Puerta del Sol."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Mercado de San Miguel",lat:40.4155,lng:-3.709,d:"TikTok Viral: Mercado gastronómico histórico con tapas de diseño."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Casa Labra",lat:40.4172,lng:-3.7045,d:"Tradición: Famoso por tajadas de bacalao y croquetas al lado de tu hotel."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Chocolatería San Ginés",lat:40.4167,lng:-3.7071,d:"TikTok Viral: Chocolate con churros 24/7 desde 1894."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Sala de Despiece",lat:40.4355,lng:-3.7015,d:"TikTok Viral: Experiencia industrial y creativa en Chamberí."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Mercado de San Antón",lat:40.4225,lng:-3.6965,d:"Tradición: Mercado moderno en Chueca con terraza increíble."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Casa Lucio",lat:40.4124,lng:-3.7091,d:"Tradición: Los huevos estrellados más famosos (Calle Cava Baja)."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Restaurante Botín",lat:40.413,lng:-3.708,d:"Historia: El restaurante más antiguo del mundo (Guinness)."},
+            {c:"Madrid",cat:"🍕 Comida",n:"StreetXO",lat:40.4245,lng:-3.6875,d:"TikTok Viral: Comida callejera asiática-fusión por Dabiz Muñoz."},
+            {c:"Madrid",cat:"🍕 Comida",n:"La Mallorquina",lat:40.4168,lng:-3.7035,d:"Postre: Pastelería histórica en Sol. Famosa napolitana de crema."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Pez Tortilla",lat:40.422,lng:-3.7035,d:"Económico: Las tortillas de patata más virales de Malasaña."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Bodega de la Ardosa",lat:40.423,lng:-3.7015,d:"Tradición: Taberna antigua (1892) con tortilla y vermut."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Lhardy",lat:40.4171,lng:-3.7011,d:"Tradición: Caldo en taza y croquetas en un salón de 1839."},
+            {c:"Madrid",cat:"🍕 Comida",n:"La Campana",lat:40.415,lng:-3.7075,d:"Económico: El bocata de calamares más famoso de la Plaza Mayor."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Juana La Loca",lat:40.4116,lng:-3.7118,d:"Tradición: Tortilla de patata con cebolla caramelizada en La Latina."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Takos Al Pastor",lat:40.4193,lng:-3.7048,d:"Económico: Tacos brutales a 1 euro. Siempre hay fila."},
+            {c:"Madrid",cat:"🍕 Comida",n:"Sanissimo (Gran Vía)",lat:40.4215,lng:-3.7055,d:"Ocio: Hamburguesas veganas muy visuales y coloridas."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Parque del Retiro (P. Cristal)",lat:40.4135,lng:-3.682,d:"Foto: El rincón más instagrameable de Madrid."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Azotea Círculo Bellas Artes",lat:40.4185,lng:-3.6965,d:"Vistas: La mejor panorámica de la Gran Vía y Alcalá."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Mirador Palacio Cibeles",lat:40.419,lng:-3.693,d:"Vistas: Vista frontal de la Fuente de Cibeles."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Terraza Hotel Riu",lat:40.423,lng:-3.7115,d:"TikTok Viral: Pasarela de cristal a 100m de altura en Plaza España."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Teleférico de Madrid",lat:40.4285,lng:-3.725,d:"Vistas: Cruza el río hasta la Casa de Campo."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Jardines de Sabatini",lat:40.4186,lng:-3.7145,d:"Foto: Vista del Palacio Real entre setos perfectos."},
+            {c:"Madrid",cat:"🌅 Vistas",n:"Dalieda de San Francisco",lat:40.4103,lng:-3.7145,d:"Vistas: Jardín con vistas al oeste de Madrid, ideal atardecer."},
+            {c:"Madrid",cat:"💄 Skincare",n:"Wow Concept",lat:40.4185,lng:-3.701,d:"Skincare: Tienda futurista en Gran Vía con marcas de nicho."},
+            {c:"Madrid",cat:"💄 Skincare",n:"L'Officine Universelle Buly",lat:40.4235,lng:-3.6915,d:"Skincare: Botica francesa de lujo con estética del siglo XIX."},
+            {c:"Madrid",cat:"💄 Skincare",n:"Primor (Gran Vía)",lat:40.42,lng:-3.705,d:"Skincare: La tienda de cosmética más barata y grande."},
+            {c:"Madrid",cat:"💄 Skincare",n:"Farmacia Reina Madre",lat:40.4145,lng:-3.7115,d:"Skincare: La farmacia más antigua de Madrid (1578)."},
+            {c:"Madrid",cat:"🛍️ Compras",n:"Gran Vía",lat:40.4205,lng:-3.704,d:"Compras: El centro de todas las grandes marcas (Zara, Primark)."},
+            {c:"Madrid",cat:"🛍️ Compras",n:"Calle Fuencarral",lat:40.425,lng:-3.7015,d:"Compras: Moda urbana y cosmética alternativa."},
+            {c:"Madrid",cat:"🛍️ Compras",n:"Milla de Oro (Serrano)",lat:40.4285,lng:-3.685,d:"Compras: Lujo máximo (Chanel, Gucci) en Barrio Salamanca."},
+            {c:"Madrid",cat:"🛍️ Compras",n:"El Rastro (Domingos)",lat:40.4095,lng:-3.7075,d:"Compras: Mercadillo histórico de antigüedades en Embajadores."},
+            {c:"Madrid",cat:"🛍️ Compras",n:"Casa de Diego",lat:40.4166,lng:-3.7042,d:"Souvenir: Abanicos artesanales frente a la Puerta del Sol."},
+            {c:"Madrid",cat:"🎢 Ocio",n:"Estadio Santiago Bernabéu",lat:40.453,lng:-3.6883,d:"Ocio: El renovado estadio del Real Madrid."},
+            {c:"Madrid",cat:"🎢 Ocio",n:"Medias Puri",lat:40.4128,lng:-3.7025,d:"Ocio: Club secreto detrás de una mercería antigua."},
+            {c:"Madrid",cat:"🎢 Ocio",n:"Matadero Madrid",lat:40.392,lng:-3.6975,d:"Ocio: Centro cultural en antiguos mataderos industriales."},
+            
+            // PARÍS
+            {c:"París",cat:"🏠 Referencia",n:"Mi Alojamiento",lat:48.8355,lng:2.3524,d:"22 Rue de la Reine Blanche. Tu punto base en el Distrito 13."},
+            {c:"París",cat:"🏛️ Historia",n:"Museo del Louvre",lat:48.8606,lng:2.3376,d:"El museo más grande del mundo. Imprescindible ver la Mona Lisa y la pirámide."},
+            {c:"París",cat:"🏛️ Historia",n:"Catedral de Notre Dame",lat:48.853,lng:2.3499,d:"Ícono del gótico francés visible desde el exterior tras su restauración."},
+            {c:"París",cat:"🏛️ Historia",n:"Arco del Triunfo",lat:48.8738,lng:2.295,d:"Monumento a las victorias de Napoleón con vistas increíbles."},
+            {c:"París",cat:"🏛️ Historia",n:"Sainte-Chapelle",lat:48.8554,lng:2.345,d:"Famosa por sus vitrales del siglo XIII que cubren todas las paredes."},
+            {c:"París",cat:"🏛️ Historia",n:"Museo de Orsay",lat:48.8599,lng:2.3265,d:"Antigua estación de tren con la mayor colección impresionista."},
+            {c:"París",cat:"🏛️ Historia",n:"Basílica del Sacré-Cœur",lat:48.8867,lng:2.3431,d:"Iglesia blanca en Montmartre con vistas de toda la ciudad."},
+            {c:"París",cat:"🏛️ Historia",n:"Palacio de Versalles",lat:48.8049,lng:2.1204,d:"(Excursión) El palacio real más lujoso de Europa y sus jardines."},
+            {c:"París",cat:"🏛️ Historia",n:"Panteón de París",lat:48.8462,lng:2.3464,d:"Lugar de descanso de Marie Curie, Victor Hugo y Voltaire."},
+            {c:"París",cat:"🏛️ Historia",n:"Catacumbas de París",lat:48.8338,lng:2.3324,d:"Laberinto subterráneo con los restos de millones de parisinos."},
+            {c:"París",cat:"🏛️ Historia",n:"Palais Garnier (Ópera)",lat:48.8719,lng:2.3316,d:"El impresionante edificio que inspiró el Fantasma de la Ópera."},
+            {c:"París",cat:"🏛️ Historia",n:"Hôtel de Ville",lat:48.8565,lng:2.3522,d:"El majestuoso ayuntamiento de París con arquitectura renacentista."},
+            {c:"París",cat:"🏛️ Historia",n:"Bibliothèque Nationale",lat:48.8679,lng:2.3377,d:"TikTok Viral: La sala de lectura ovalada más bella del mundo."},
+            {c:"París",cat:"🏛️ Historia",n:"Arènes de Lutèce",lat:48.8451,lng:2.3527,d:"Anfiteatro romano real escondido en medio del Barrio Latino."},
+            {c:"París",cat:"🏛️ Historia",n:"Maison de Victor Hugo",lat:48.8549,lng:2.3662,d:"Casa del autor en la histórica Plaza de los Vosgos."},
+            {c:"París",cat:"🏛️ Historia",n:"Conciergerie",lat:48.8558,lng:2.3458,d:"Antiguo palacio real y prisión de María Antonieta."},
+            {c:"París",cat:"🏛️ Historia",n:"Place Vendôme",lat:48.8675,lng:2.3294,d:"La plaza más lujosa con la columna de bronce de Napoleón."},
+            {c:"París",cat:"🏛️ Historia",n:"Iglesia de la Madeleine",lat:48.87,lng:2.3242,d:"Templo con aspecto de panteón griego en zona de lujo."},
+            {c:"París",cat:"🍕 Comida",n:"Carette (Trocadéro)",lat:48.8631,lng:2.2872,d:"TikTok Viral: Chocolate caliente espeso y croissants con crema."},
+            {c:"París",cat:"🍕 Comida",n:"L'As du Fallafel",lat:48.8575,lng:2.3591,d:"Económico: El falafel más famoso del mundo en Le Marais."},
+            {c:"París",cat:"🍕 Comida",n:"Bouillon Chartier",lat:48.8719,lng:2.344,d:"Tradición: Restaurante histórico bellísimo con precios muy bajos."},
+            {c:"París",cat:"🍕 Comida",n:"Cedric Grolet Opéra",lat:48.8704,lng:2.3323,d:"TikTok Viral: Frutas de pastelería hiperrealistas (requiere fila)."},
+            {c:"París",cat:"🍕 Comida",n:"Le Relais de l'Entrecôte",lat:48.8694,lng:2.3033,d:"Tradición: Famoso filete con salsa secreta y papas infinitas."},
+            {c:"París",cat:"🍕 Comida",n:"Angelina Paris",lat:48.865,lng:2.3282,d:"TikTok Viral: Famoso chocolate 'L'Africain' y postre Mont-Blanc."},
+            {c:"París",cat:"🍕 Comida",n:"Pink Mamma",lat:48.8831,lng:2.3344,d:"TikTok Viral: Restaurante italiano de 4 pisos con decoración increíble."},
+            {c:"París",cat:"🍕 Comida",n:"Kodawari Ramen",lat:48.8656,lng:2.3361,d:"TikTok Viral: Ramen dentro de un local que simula mercado japonés."},
+            {c:"París",cat:"🍕 Comida",n:"Glace Bachir",lat:48.8606,lng:2.3498,d:"TikTok Viral: Helados libaneses cubiertos de pistacho triturado."},
+            {c:"París",cat:"🍕 Comida",n:"Boulangerie Utopie",lat:48.8631,lng:2.3704,d:"Económico: Una de las mejores panaderías modernas de la ciudad."},
+            {c:"París",cat:"🍕 Comida",n:"Crêperie Genia",lat:48.8533,lng:2.3435,d:"Económico: Crepas gigantes y baratas en el Barrio Latino."},
+            {c:"París",cat:"🍕 Comida",n:"Les Deux Magots",lat:48.854,lng:2.3331,d:"Tradición: Café histórico donde escribían Hemingway y Picasso."},
+            {c:"París",cat:"🍕 Comida",n:"Berthillon",lat:48.8516,lng:2.3565,d:"Postre: Considerados los mejores helados de París (Isla de San Luis)."},
+            {c:"París",cat:"🍕 Comida",n:"Du Pain et des Idées",lat:48.8712,lng:2.3619,d:"Económico: Famoso caracol de chocolate y pistacho."},
+            {c:"París",cat:"🍕 Comida",n:"Le Voltigeur",lat:48.8579,lng:2.3595,d:"Foto: Café en Le Marais con capuchinos decorados con arte."},
+            {c:"París",cat:"🍕 Comida",n:"Marché des Enfants Rouges",lat:48.8627,lng:2.3614,d:"Tradición: El mercado de comida más antiguo de París."},
+            {c:"París",cat:"🍕 Comida",n:"Café de Flore",lat:48.8542,lng:2.3331,d:"Tradición: El café más famoso y literario de Saint Germain."},
+            {c:"París",cat:"🍕 Comida",n:"L'Éclair de Génie",lat:48.8576,lng:2.357,d:"Postre: Los eclairs más creativos y visuales en Le Marais."},
+            {c:"París",cat:"🍕 Comida",n:"Ferdi",lat:48.8665,lng:2.3301,d:"TikTok Viral: La hamburguesa favorita de las celebridades."},
+            {c:"París",cat:"🍕 Comida",n:"Aujourd'hui Demain",lat:48.8585,lng:2.3732,d:"Ocio: Concept store y café vegano muy cool en el distrito 11."},
+            {c:"París",cat:"🌅 Vistas",n:"Trocadéro",lat:48.8623,lng:2.2881,d:"Foto: La mejor plataforma para fotos frontales de la Torre Eiffel."},
+            {c:"París",cat:"🌅 Vistas",n:"Galeries Lafayette (Rooftop)",lat:48.8737,lng:2.3321,d:"Vistas: Terraza gratuita con panorámica de la Ópera y la Torre."},
+            {c:"París",cat:"🌅 Vistas",n:"Pont Alexandre III",lat:48.8639,lng:2.3136,d:"Foto: El puente más ornamentado y bello, ideal al atardecer."},
+            {c:"París",cat:"🌅 Vistas",n:"Rue de l'Abreuvoir",lat:48.8887,lng:2.3396,d:"Foto: La calle más bonita de Montmartre (La Maison Rose)."},
+            {c:"París",cat:"🌅 Vistas",n:"Place des Vosgos",lat:48.8555,lng:2.3655,d:"Foto: La plaza más antigua y simétrica de París."},
+            {c:"París",cat:"🌅 Vistas",n:"Rue Crémieux",lat:48.8471,lng:2.3708,d:"Foto: Calle peatonal con casas de colores pasteles."},
+            {c:"París",cat:"🌅 Vistas",n:"Jardín de las Tullerías",lat:48.8635,lng:2.3275,d:"Foto: Jardines reales entre el Louvre y la Plaza de la Concordia."},
+            {c:"París",cat:"🌅 Vistas",n:"Pont Neuf",lat:48.8571,lng:2.3344,d:"Foto: El puente más antiguo con vistas a la Île de la Cité."},
+            {c:"París",cat:"🌅 Vistas",n:"Passage des Panoramas",lat:48.8711,lng:2.3418,d:"Foto: Pasaje cubierto antiguo con vibra histórica."},
+            {c:"París",cat:"🌅 Vistas",n:"Belvedere de Belleville",lat:48.8715,lng:2.385,d:"Vistas: Mirador local menos turístico con vista a la Torre."},
+            {c:"París",cat:"💄 Skincare",n:"Citypharma",lat:48.8531,lng:2.3334,d:"Skincare: La farmacia más barata y famosa. Viral en TikTok."},
+            {c:"París",cat:"💄 Skincare",n:"Pharmacie Monge",lat:48.8437,lng:2.3516,d:"Skincare: A poca distancia de tu hotel. Excelente selección."},
+            {c:"París",cat:"💄 Skincare",n:"Buly 1803",lat:48.855,lng:2.3336,d:"Skincare: Estética del siglo XIX y caligrafía de lujo."},
+            {c:"París",cat:"💄 Skincare",n:"Pharmacie des Ames",lat:48.8541,lng:2.3745,d:"Skincare: Alternativa local con muy buenos precios."},
+            {c:"París",cat:"💄 Skincare",n:"Oh My Cream!",lat:48.857,lng:2.36,d:"Skincare: Tienda conceptual de belleza limpia y marcas de nicho."},
+            {c:"París",cat:"🛍️ Compras",n:"Samaritaine",lat:48.8594,lng:2.3397,d:"Compras: Lujo y arquitectura Art Nouveau recién renovada."},
+            {c:"París",cat:"🛍️ Compras",n:"Champs-Élysées",lat:48.8698,lng:2.3075,d:"Compras: La avenida comercial más famosa del mundo."},
+            {c:"París",cat:"🛍️ Compras",n:"Merci (Concept Store)",lat:48.8604,lng:2.3668,d:"Compras: Tienda icónica en Le Marais con el carrito rojo."},
+            {c:"París",cat:"🛍️ Compras",n:"Shakespeare and Company",lat:48.8525,lng:2.3471,d:"Compras: La librería más famosa de París frente al Sena."},
+            {c:"París",cat:"🛍️ Compras",n:"Kilo Shop (Le Marais)",lat:48.8579,lng:2.3545,d:"Compras: Ropa vintage que se paga por peso. Muy viral."},
+            {c:"París",cat:"🛍️ Compras",n:"Le Bon Marché",lat:48.8508,lng:2.3245,d:"Compras: El primer centro comercial del mundo, muy elegante."},
+            {c:"París",cat:"🛍️ Compras",n:"La Vallée Village",lat:48.853,lng:2.7845,d:"Compras: Outlet de lujo (Gucci, Prada) a 40 min de París."},
+            {c:"París",cat:"🛍️ Compras",n:"E.Dehillerin",lat:48.8637,lng:2.3432,d:"Compras: Utensilios de cocina donde compraba Julia Child."},
+            {c:"París",cat:"🎢 Ocio",n:"Disneyland Paris",lat:48.8722,lng:2.7758,d:"Ocio: El parque temático más visitado de Europa."},
+            {c:"París",cat:"🎢 Ocio",n:"Crucero por el Sena",lat:48.8643,lng:2.3023,d:"Ocio: Ver los monumentos iluminados desde el río."},
+            {c:"París",cat:"🎢 Ocio",n:"Atelier des Lumières",lat:48.8615,lng:2.3797,d:"Ocio: Arte inmersivo con proyecciones digitales virales."},
+            {c:"París",cat:"🎢 Ocio",n:"Canal Saint-Martin",lat:48.8725,lng:2.3653,d:"Ocio: Picnic junto al agua como un verdadero parisino."},
+            {c:"París",cat:"🎢 Ocio",n:"Centro Pompidou",lat:48.8606,lng:2.3522,d:"Ocio: Museo de arte moderno con arquitectura colorida."},
+            {c:"París",cat:"🎢 Ocio",n:"Le Perchoir (Marais)",lat:48.8576,lng:2.3526,d:"Ocio: Bar en la azotea con vista al Ayuntamiento y Torre."},
+            
+            // PISA
+            {c:"Pisa",cat:"🏠 Referencia",n:"Estación Central Pisa",lat:43.7081,lng:10.3986,d:"Punto de llegada principal para la mayoría de los viajeros."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Torre Inclinada de Pisa",lat:43.7229,lng:10.3966,d:"El campanario más famoso del mundo. Un error de ingeniería icónico."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Catedral de Santa María Asunta",lat:43.7233,lng:10.3957,d:"Obra maestra del románico pisano en mármol blanco."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Baptisterio de San Juan",lat:43.7231,lng:10.394,d:"Famoso por su acústica perfecta y su mezcla de estilos arquitectónicos."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Camposanto Monumental",lat:43.7237,lng:10.395,d:"Un cementerio sagrado con claustros preciosos y frescos antiguos."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Palazzo della Carovana",lat:43.7193,lng:10.4001,d:"Ubicado en la Piazza dei Cavalieri, diseñado por Vasari."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Iglesia de Santa Maria della Spina",lat:43.7153,lng:10.3965,d:"Pequeña joya gótica a orillas del río Arno."},
+            {c:"Pisa",cat:"🏛️ Historia",n:"Murallas de Pisa",lat:43.7235,lng:10.393,d:"Puedes caminar por encima de las murallas para ver la ciudad desde otra perspectiva."},
+            {c:"Pisa",cat:"🍕 Comida",n:"L'Ostellino",lat:43.7215,lng:10.397,d:"TikTok Viral: Los mejores paninis de Pisa con ingredientes locales de la Toscana."},
+            {c:"Pisa",cat:"🍕 Comida",n:"I Porci Comodi",lat:43.7198,lng:10.4005,d:"Económico: Tablas de embutidos y quesos legendarias a muy buen precio."},
+            {c:"Pisa",cat:"🍕 Comida",n:"Pizzería Da Filippo",lat:43.7208,lng:10.3955,d:"Económico: Pizza deliciosa y rápida muy cerca de la torre."},
+            {c:"Pisa",cat:"🍕 Comida",n:"Gelateria De' Coltelli",lat:43.7175,lng:10.401,d:"Postre: Considerada una de las mejores heladerías de Italia por sus sabores naturales."},
+            {c:"Pisa",cat:"🍕 Comida",n:"La Taverna di Pulcinella",lat:43.7145,lng:10.403,d:"Tradición: Excelente pasta y comida toscana fuera de la zona turística."},
+            {c:"Pisa",cat:"🌅 Vistas",n:"Vistas del Río Arno",lat:43.716,lng:10.3995,d:"Foto: Las fachadas coloridas reflejadas en el río son la foto clásica de Pisa."},
+            {c:"Pisa",cat:"🌅 Vistas",n:"Torre de Guelfa",lat:43.7135,lng:10.3925,d:"Vistas: Una torre menos conocida con vistas panorámicas de la ciudad y el río."},
+            {c:"Pisa",cat:"🌅 Vistas",n:"Césped Plaza de los Milagros",lat:43.723,lng:10.395,d:"Foto: El lugar exacto para la foto viral 'sosteniendo' la torre."},
+            {c:"Pisa",cat:"💄 Skincare",n:"Farmacia di Facchini",lat:43.717,lng:10.4015,d:"Skincare: Farmacia tradicional en el centro histórico con productos locales."},
+            {c:"Pisa",cat:"🛍️ Compras",n:"Corso Italia",lat:43.7125,lng:10.3995,d:"Compras: La calle peatonal principal de shopping que une la estación con el río."},
+            {c:"Pisa",cat:"🛍️ Compras",n:"Borgo Stretto",lat:43.7185,lng:10.4015,d:"Compras: Calle porticada medieval con las tiendas más elegantes de la ciudad."},
+            {c:"Pisa",cat:"🎢 Ocio",n:"Mural Tuttomondo (Keith Haring)",lat:43.7115,lng:10.3978,d:"Foto/Ocio: Un mural gigante de arte urbano, de los últimos que pintó Keith Haring."},
+            
+            // ROMA
+            {c:"Roma",cat:"🏠 Referencia",n:"Mi Alojamiento",lat:41.9121,lng:12.4925,d:"Corso d'Italia 92. Tu punto base en la ciudad."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Coliseo Romano",lat:41.8902,lng:12.4922,d:"El anfiteatro más icónico del mundo antiguo y símbolo de Roma."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Foro Romano",lat:41.8925,lng:12.4853,d:"El corazón político y social de la antigua Roma en ruinas."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Panteón de Agripa",lat:41.8986,lng:12.4769,d:"Templo circular con la cúpula de hormigón más grande del mundo."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Plaza de San Pedro",lat:41.9022,lng:12.4573,d:"La gran plaza del Vaticano diseñada por Bernini."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Museos Vaticanos",lat:41.9065,lng:12.4536,d:"Hogar de la Capilla Sixtina y siglos de arte papal."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Castel Sant'Angelo",lat:41.9031,lng:12.4663,d:"Fortaleza histórica junto al Tíber con vistas increíbles."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Moisés de Miguel Ángel",lat:41.8939,lng:12.4931,d:"Estatua colosal ubicada en la iglesia de San Pietro in Vincoli."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Éxtasis de Santa Teresa",lat:41.9047,lng:12.4941,d:"Obra maestra del barroco de Bernini. Cerca de tu alojamiento."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Largo di Torre Argentina",lat:41.8954,lng:12.4764,d:"Ruinas donde asesinaron a Julio César y refugio de gatos."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Termas de Caracalla",lat:41.8792,lng:12.4925,d:"Impresionantes ruinas de los antiguos baños públicos imperiales."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Boca de la Verdad",lat:41.8892,lng:12.4814,d:"Antigua máscara de mármol famosa por su leyenda de los mentirosos."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Circo Máximo",lat:41.8859,lng:12.4853,d:"Antiguo estadio para carreras de carros con vistas al Palatino."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Catacumbas de San Calixto",lat:41.8608,lng:12.509,d:"Cementerios subterráneos de los primeros cristianos."},
+            {c:"Roma",cat:"🏛️ Historia",n:"San Clemente",lat:41.8894,lng:12.4975,d:"Basílica de 3 niveles que muestra la historia vertical de Roma."},
+            {c:"Roma",cat:"🏛️ Historia",n:"Pirámide Cestia",lat:41.8765,lng:12.4808,d:"Una pirámide de estilo egipcio construida en el año 12 a.C."},
+            {c:"Roma",cat:"🍕 Comida",n:"All'Antico Vinaio",lat:41.8997,lng:12.4759,d:"TikTok Viral: Los sándwiches de schiacciata más famosos de Italia."},
+            {c:"Roma",cat:"🍕 Comida",n:"Pastificio Guerra",lat:41.9061,lng:12.4819,d:"Comida Económica: Pasta fresca para llevar por 6 euros en Plaza España."},
+            {c:"Roma",cat:"🍕 Comida",n:"Two Sizes",lat:41.8995,lng:12.4716,d:"TikTok Viral: Tiramisú de pistacho y caramelo salado en vasito."},
+            {c:"Roma",cat:"🍕 Comida",n:"Osteria da Fortunata",lat:41.897,lng:12.4728,d:"Tradición: Pasta hecha a mano frente a ti. Muy viral en redes."},
+            {c:"Roma",cat:"🍕 Comida",n:"Bonci Pizzarium",lat:41.9075,lng:12.4477,d:"TikTok Viral: La mejor pizza al corte de Roma, cerca del Vaticano."},
+            {c:"Roma",cat:"🍕 Comida",n:"Tonnarello",lat:41.8898,lng:12.4704,d:"Tradición: Famoso por servir la pasta en sartenes de aluminio."},
+            {c:"Roma",cat:"🍕 Comida",n:"Roscioli Salumeria",lat:41.8943,lng:12.4722,d:"Tradición: Considerada una de las mejores carbonaras del mundo."},
+            {c:"Roma",cat:"🍕 Comida",n:"Mr. 100 Tiramisú",lat:41.899,lng:12.4735,d:"Diversión: 100 sabores de tiramisú y tablas de quesos locales."},
+            {c:"Roma",cat:"🍕 Comida",n:"Supplí Roma",lat:41.8888,lng:12.4708,d:"Económico: El mejor snack frito (croqueta de arroz) de Trastevere."},
+            {c:"Roma",cat:"🍕 Comida",n:"Frigidarium",lat:41.8996,lng:12.4722,d:"Postre: Helado con baño de chocolate crujiente cerca de Piazza Navona."},
+            {c:"Roma",cat:"🍕 Comida",n:"Giolitti",lat:41.9009,lng:12.4777,d:"Tradición: La heladería más antigua y elegante de la ciudad."},
+            {c:"Roma",cat:"🍕 Comida",n:"La Casa del Caffè",lat:41.8993,lng:12.4774,d:"Bebida: Famoso por su granita de café con crema."},
+            {c:"Roma",cat:"🍕 Comida",n:"Trapizzino",lat:41.8896,lng:12.4707,d:"Económico: Triángulos de pizza rellenos de guisos romanos."},
+            {c:"Roma",cat:"🍕 Comida",n:"Alice Pizza",lat:41.9028,lng:12.4548,d:"Económico: Pizza al corte barata y crujiente cerca de San Pedro."},
+            {c:"Roma",cat:"🍕 Comida",n:"Mercado de Testaccio",lat:41.8795,lng:12.4771,d:"Tradición: Puestos de comida local auténtica y muy económica."},
+            {c:"Roma",cat:"🍕 Comida",n:"Pompi Tiramisú",lat:41.906,lng:12.482,d:"Postre: El tiramisú clásico de Roma para comer en la calle."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Fontana di Trevi",lat:41.9009,lng:12.4833,d:"Sitio Icónico: La fuente más famosa. Ve al amanecer para la foto."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Terraza del Pincio",lat:41.9102,lng:12.4789,d:"Atardecer: Vista espectacular sobre la Piazza del Popolo."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Jardín de los Naranjos",lat:41.8848,lng:12.4795,d:"Vistas: Punto romántico con vista panorámica a San Pedro."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Ojo de la Cerradura",lat:41.8833,lng:12.4785,d:"Vistas: Mira por el cerrojo para ver la cúpula perfecta."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Gianicolo",lat:41.8915,lng:12.4619,d:"Vistas: Colina con la mejor panorámica 360 de toda Roma."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Plaza Navona",lat:41.8989,lng:12.4731,d:"Foto: Plaza barroca con tres fuentes impresionantes."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Puente Umberto I",lat:41.903,lng:12.4715,d:"Foto: El mejor ángulo para fotografiar la cúpula con el río."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Escalinata Plaza España",lat:41.9059,lng:12.4827,d:"Foto: Las famosas escaleras que suben a Trinità dei Monti."},
+            {c:"Roma",cat:"🌅 Vistas",n:"Trastevere",lat:41.8893,lng:12.4691,d:"Foto: Barrio de calles empedradas y paredes llenas de hiedra."},
+            {c:"Roma",cat:"💄 Skincare",n:"Farmacia S. Maria della Scala",lat:41.8906,lng:12.4682,d:"Skincare: Botica del siglo XVII con productos artesanales."},
+            {c:"Roma",cat:"💄 Skincare",n:"Kiko Milano",lat:41.9026,lng:12.48,d:"Skincare: La tienda insignia de la marca italiana en Via del Corso."},
+            {c:"Roma",cat:"💄 Skincare",n:"Wycon Cosmetics",lat:41.903,lng:12.4798,d:"Skincare: Maquillaje italiano de alta calidad y bajo costo."},
+            {c:"Roma",cat:"💄 Skincare",n:"Antica Erboristeria",lat:41.8996,lng:12.477,d:"Skincare: Remedios naturales en un local histórico de 1750."},
+            {c:"Roma",cat:"🛍️ Compras",n:"Via del Corso",lat:41.9035,lng:12.4795,d:"Compras: La calle principal con todas las marcas internacionales."},
+            {c:"Roma",cat:"🛍️ Compras",n:"Via Condotti",lat:41.9051,lng:12.4805,d:"Compras: La zona de lujo extremo con marcas de diseñador."},
+            {c:"Roma",cat:"🛍️ Compras",n:"Mercado Monti",lat:41.8955,lng:12.4905,d:"Compras: Ropa vintage y souvenirs de diseño independiente."},
+            {c:"Roma",cat:"🛍️ Compras",n:"Galleria Alberto Sordi",lat:41.9015,lng:12.4815,d:"Compras: Centro comercial histórico con arquitectura de cristal."},
+            {c:"Roma",cat:"🛍️ Compras",n:"Castel Romano Outlet",lat:41.7161,lng:12.4475,d:"Compras: Outlet de marcas fuera de la ciudad (requiere bus)."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Villa Borghese",lat:41.9129,lng:12.4849,d:"Ocio: Parque inmenso para picnic y botes. Junto a tu casa."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Freni e Frizioni",lat:41.8919,lng:12.4697,d:"Ocio: Bar famoso por su aperitivo y ambiente joven en Trastevere."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Cinecittà World",lat:41.7125,lng:12.447,d:"Ocio: Parque de atracciones dedicado al cine y la televisión."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Lungo il Tevere",lat:41.891,lng:12.472,d:"Ocio: Eventos de verano junto al río con juegos y bares."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Ice Club Roma",lat:41.8948,lng:12.4885,d:"Ocio: Bar hecho totalmente de hielo en el barrio de Monti."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Scholar's Lounge",lat:41.8974,lng:12.482,d:"Ocio: Pub irlandés gigante para ver deportes o tomar una cerveza."},
+            {c:"Roma",cat:"🎢 Ocio",n:"Jerry Thomas Speakeasy",lat:41.8994,lng:12.4684,d:"Ocio: Uno de los mejores bares de coctelería del mundo. Pide clave."},
+
+            // VENEZIA
+            {c:"Venecia",cat:"🏠 Referencia",n:"Mi Alojamiento",lat:45.4764,lng:12.2227,d:"Via Baldassarre Longhena, 30175. Tu base conectada con Venecia Santa Lucia."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Basílica de San Marcos",lat:45.4345,lng:12.3397,d:"Catedral bizantina dorada, el corazón de Venecia."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Palacio Ducal",lat:45.4337,lng:12.3404,d:"Antigua residencia del Dogo y sede del gobierno veneciano."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Puente de Rialto",lat:45.438,lng:12.3359,d:"El puente más antiguo y famoso que cruza el Gran Canal."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Puente de los Suspiros",lat:45.434,lng:12.3408,d:"Famoso puente que conectaba el palacio con la antigua prisión."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Teatro La Fenice",lat:45.4336,lng:12.3338,d:"Uno de los teatros de ópera más bellos y famosos del mundo."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Basilica di Santa Maria della Salute",lat:45.4307,lng:12.334,d:"Iglesia imponente construida para celebrar el fin de la peste."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Ghetto de Venecia",lat:45.4452,lng:12.3265,d:"El barrio judío más antiguo del mundo, en Cannaregio."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Librería Acqua Alta",lat:45.4379,lng:12.3422,d:"TikTok Viral: La librería más bonita del mundo con libros en góndolas."},
+            {c:"Venecia",cat:"🏛️ Historia",n:"Arsenal de Venecia",lat:45.4347,lng:12.3495,d:"Antiguo astillero y base naval, símbolo del poderío marítimo."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Osteria al Squero",lat:45.4305,lng:12.3305,d:"TikTok Viral: Cicchetti baratos frente a un taller de góndolas."},
+            {c:"Venecia",cat:"🍕 Comida",n:"All'Arco",lat:45.4382,lng:12.335,d:"Tradición: De los mejores sitios de Cicchetti cerca del mercado de Rialto."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Suso Gelatoteca",lat:45.4375,lng:12.3375,d:"TikTok Viral: Helados súper instagrameables cerca de Rialto."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Dal Moro's Fresh Pasta",lat:45.4358,lng:12.34,d:"Económico: Pasta fresca servida en cajitas para llevar."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Bar All'Angolo",lat:45.445,lng:12.326,d:"Económico: Desayunos y snacks rápidos en la zona de Cannaregio."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Cantina Do Mori",lat:45.4381,lng:12.3347,d:"Tradición: La bodega más antigua de Venecia (1462)."},
+            {c:"Venecia",cat:"🍕 Comida",n:"I Tre Mercanti",lat:45.4365,lng:12.341,d:"Postre: Famosos por su tiramisú de diferentes sabores."},
+            {c:"Venecia",cat:"🍕 Comida",n:"Farini",lat:45.4378,lng:12.336,d:"Económico: Pizza al corte de excelente calidad y buen precio."},
+            {c:"Venecia",cat:"🌅 Vistas",n:"Fondaco dei Tedeschi (Terraza)",lat:45.4385,lng:12.3365,d:"Vistas: La mejor panorámica GRATIS del Gran Canal (Requiere reserva)."},
+            {c:"Venecia",cat:"🌅 Vistas",n:"Campanile de San Marcos",lat:45.4343,lng:12.3389,d:"Vistas: La torre más alta para ver toda la laguna veneciana."},
+            {c:"Venecia",cat:"🌅 Vistas",n:"Punta della Dogana",lat:45.431,lng:12.336,d:"Foto: El punto donde el Canal de la Giudecca se une al Gran Canal."},
+            {c:"Venecia",cat:"🌅 Vistas",n:"Puente de la Academia",lat:45.4315,lng:12.3288,d:"Foto: La vista clásica de la Salute que sale en todas las postales."},
+            {c:"Venecia",cat:"🌅 Vistas",n:"Isla de San Giorgio Maggiore",lat:45.4295,lng:12.3435,d:"Vistas: Toma el vaporetto para ver el skyline de Venecia de frente."},
+            {c:"Venecia",cat:"💄 Skincare",n:"The Merchant of Venice",lat:45.4335,lng:12.333,d:"Skincare: Perfumería histórica dentro de una antigua farmacia."},
+            {c:"Venecia",cat:"💄 Skincare",n:"Santa Maria Novella (Venecia)",lat:45.4348,lng:12.3362,d:"Skincare: Sucursal de la famosa farmacia florentina en Venecia."},
+            {c:"Venecia",cat:"🛍️ Compras",n:"T Fondaco dei Tedeschi",lat:45.4385,lng:12.3365,d:"Compras: Centro comercial de lujo en un edificio histórico increíble."},
+            {c:"Venecia",cat:"🛍️ Compras",n:"Calle Larga XXII Marzo",lat:45.4332,lng:12.336,d:"Compras: La zona de las marcas de alta moda (Gucci, Chanel, etc.)."},
+            {c:"Venecia",cat:"🛍️ Compras",n:"Isla de Murano",lat:45.455,lng:12.355,d:"Compras: El lugar para comprar cristal auténtico (vidrio de Murano)."},
+            {c:"Venecia",cat:"🛍️ Compras",n:"Isla de Burano",lat:45.4854,lng:12.4167,d:"Compras: Famosa por sus encajes y sus casas de colores para fotos."},
+            {c:"Venecia",cat:"🎢 Ocio",n:"Harry's Bar",lat:45.433,lng:12.3375,d:"Ocio: Lugar donde se inventó el cóctel Bellini y el Carpaccio."},
+            {c:"Venecia",cat:"🎢 Ocio",n:"Skyline Rooftop Bar",lat:45.427,lng:12.3215,d:"Ocio: Bar en la azotea con las mejores vistas nocturnas de la ciudad."},
+            {c:"Venecia",cat:"🎢 Ocio",n:"Campo Santa Margherita",lat:45.4335,lng:12.3245,d:"Ocio: La zona con más ambiente nocturno y bares para estudiantes."}
+        ];
+
+        // MAP INIT
+        const map = L.map('map', { zoomControl: false, tap: true, attributionControl: false }).setView([46.6, 8.0], 5);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            maxZoom: 19, subdomains: 'abcd'
+        }).addTo(map);
+
+        // MARKER ICONS
+        const colors = {
+            "🏠 Referencia": "#ef4444", "🏛️ Historia": "#3b82f6", "🍕 Comida": "#22c55e",
+            "🌅 Vistas": "#eab308", "💄 Skincare": "#ec4899", "🛍️ Compras": "#8b5cf6", "🎢 Ocio": "#6b7280"
+        };
+        const getIcon = (cat) => L.divIcon({
+            className: '', html: `<div class="custom-marker" style="background:${colors[cat] || '#6b7280'}"><span>${cat.split(' ')[0]}</span></div>`,
+            iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -30]
+        });
+
+        let markers = [];
+        let userMarker = null;
+        let watchId = null;
+        let userCoords = null;
+        let lastSelected = null;
+
+        function formatDist(meters) {
+            return meters > 1000 ? (meters / 1000).toFixed(2) + ' km' : Math.round(meters) + ' m';
+        }
+
+        // FILTER & RENDER
+        const citySel = document.getElementById('city-filter');
+        const catSel = document.getElementById('cat-filter');
+        
+        function render() {
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+            
+            const filtered = locations.filter(l => {
+                const matchCity = citySel.value === 'all' || l.c === citySel.value;
+                const matchCat = catSel.value === 'all' || l.cat === catSel.value;
+                return matchCity && matchCat;
+            });
+
+            filtered.forEach(l => {
+                const m = L.marker([l.lat, l.lng], { icon: getIcon(l.cat) }).addTo(map);
+                m.on('click', () => openSheet(l));
+                markers.push(m);
+            });
+
+            // Fly to logic
+            if (filtered.length > 0 && citySel.value !== 'all') {
+                const hotel = filtered.find(l => l.cat === "🏠 Referencia") || filtered[0];
+                const bounds = L.latLngBounds(filtered.map(l => [l.lat, l.lng]));
+                map.flyTo(hotel, 14, { duration: 1.5 });
+                // Optional: fitBounds if not hotel
+                // map.fitBounds(bounds.pad(0.1)); 
+            } else if (citySel.value === 'all') {
+                map.flyTo([46.6, 8.0], 5);
+            } else if (filtered.length > 0) {
+                const bounds = L.latLngBounds(filtered.map(l => [l.lat, l.lng]));
+                map.fitBounds(bounds.pad(0.15), { maxZoom: 15 });
+            }
+        }
+
+        citySel.addEventListener('change', render);
+        catSel.addEventListener('change', render);
+
+        // BOTTOM SHEET LOGIC
+        const sheet = document.getElementById('bottom-sheet');
+        const overlay = document.getElementById('sheet-overlay');
+        const sheetCat = document.getElementById('sheet-cat');
+        const sheetName = document.getElementById('sheet-name');
+        const sheetDesc = document.getElementById('sheet-desc');
+        const sheetMaps = document.getElementById('sheet-maps');
+
+        function openSheet(l) {
+            lastSelected = l;
+            const distEl = document.getElementById('sheet-distance');
+            
+            if (userCoords) {
+                const dist = L.latLng(userCoords).distanceTo(L.latLng(l.lat, l.lng));
+                distEl.textContent = `📍 ${formatDist(dist)} de distancia`;
+                distEl.classList.remove('hidden');
+            } else {
+                distEl.classList.add('hidden');
+            }
+            
+            sheetCat.textContent = l.cat;
+            sheetCat.className = `px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider inline-block mb-2 text-white`;
+            sheetCat.style.backgroundColor = colors[l.cat] || '#6b7280';
+            sheetName.textContent = l.n;
+            sheetDesc.textContent = l.d;
+            sheetMaps.href = `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}`;
+            sheet.classList.add('active');
+            overlay.classList.add('active');
+        }
+
+        function closeSheet() {
+            sheet.classList.remove('active');
+            overlay.classList.remove('active');
+        }
+
+        document.getElementById('close-sheet').addEventListener('click', closeSheet);
+        overlay.addEventListener('click', closeSheet);
+        sheet.addEventListener('touchmove', (e) => e.stopPropagation());
+
+        // GEOLOCATION
+        document.getElementById('geo-btn').addEventListener('click', () => {
+            if (!navigator.geolocation) return alert("Tu navegador no soporta geolocalización.");
+            
+            if (!watchId) {
+                // First time click: Start tracking
+                watchId = navigator.geolocation.watchPosition(pos => {
+                    userCoords = [pos.coords.latitude, pos.coords.longitude];
+                    const icon = L.divIcon({ 
+                        className: '', 
+                        html: '<div class="gps-dot"></div>', 
+                        iconSize: [16, 16], 
+                        iconAnchor: [8, 8] 
+                    });
+                    if (userMarker) userMarker.setLatLng(userCoords);
+                    else userMarker = L.marker(userCoords, { icon: icon, zIndexOffset: 1000 }).addTo(map);
+                    
+                    // Update live distance if sheet is open
+                    if (lastSelected) {
+                        const dist = L.latLng(userCoords).distanceTo(L.latLng(lastSelected.lat, lastSelected.lng));
+                        const distEl = document.getElementById('sheet-distance');
+                        if (distEl) {
+                            distEl.textContent = `📍 ${formatDist(dist)} de distancia`;
+                        }
+                    }
+                    
+                    map.flyTo(userCoords, 16, { duration: 1 });
+                }, err => alert("No pudimos obtener tu ubicación: " + err.message), { enableHighAccuracy: true });
+            } else {
+                // Already tracking: Just center map
+                if (userCoords) map.flyTo(userCoords, 16, { duration: 1 });
+            }
+        });
+
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
